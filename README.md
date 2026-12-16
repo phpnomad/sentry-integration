@@ -53,6 +53,16 @@ class AppSentryInitializer implements HasClassDefinitions
 
 Add `SentryInitializer` and `AppSentryInitializer` to your loader. From that point forward, any `$logger->error()` or `$logger->critical()` call is forwarded to Sentry without further application changes. If the DSN is empty the hub no-ops, and all Sentry calls are wrapped in try/catch so monitoring never crashes the host app.
 
+## Long-running runtimes
+
+In a long-running runtime, such as FrankenPHP worker mode, one PHP process serves many requests and the container keeps one `DsnConfiguredHub` for the whole life of that process. The hub keeps one scope. Every log below the capture threshold adds a breadcrumb to it, so breadcrumbs from one request would show up on an error report from a later request.
+
+`DsnConfiguredHub` implements `PHPNomad\Di\Interfaces\CanReset` (from `phpnomad/di` 2.1). When the container resets its objects between requests, `reset()` pops any scope a request pushed and did not pop, then calls `Scope::clear()` on the base scope. That removes breadcrumbs, tags, user, extra data, contexts, level and fingerprint. The client, its options and the DSN stay, so the next request does not pay to build them again.
+
+`reset()` only touches the hub the container builds. If your code also reads `\Sentry\SentrySdk::getCurrentHub()`, that is a separate hub unless you set it to this one.
+
+Nothing changes in runtimes that start each request in a fresh process, because they never call `reset()`.
+
 ## Documentation
 
 Framework docs live at [phpnomad.com](https://phpnomad.com). For Sentry client configuration, see the [Sentry PHP SDK documentation](https://docs.sentry.io/platforms/php/).
